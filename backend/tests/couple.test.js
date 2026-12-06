@@ -9,6 +9,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { startServer, client, answersFor, phaseIs } from './helpers.js';
 
 const prisma = new pkg.PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const pause = () => new Promise((r) => setTimeout(r, 400));
 let srv;
 before(async () => {
   srv = await startServer(8766, { roundMs: 8000 });
@@ -116,6 +117,7 @@ test('couple mode: full 10-round game with live progress, love messages, reconne
     wins[winner] += 1;
     // Either partner can move on; alternate who taps "Next round".
     assert.equal((await (round % 2 ? b : a).emit('game:continue')).ok, true);
+    await pause(); // stay under the per-socket rate limit (a scripted client is faster than any human)
   }
 
   const final = await a.waitFor((s) => s.lastResults, 'final');
@@ -162,7 +164,9 @@ test('couple mode has no timers: rounds and reviews wait for the players', async
   assert.equal(s.game.phaseEndsAt, null);
   assert.equal(s.rules.roundDurationMs, null);
   let ticks = 0;
+  const phases = [];
   a.socket.on('round:tick', () => (ticks += 1));
+  a.socket.on('room:state', (st) => st.game && phases.push(st.game.phase));
   // The server's Classic round length in this test run is 8s; wait past the review length and more.
   await new Promise((r) => setTimeout(r, 2500));
   assert.equal(a.state.game.phase, 'ACTIVE', 'round still open');
@@ -177,6 +181,7 @@ test('couple mode has no timers: rounds and reviews wait for the players', async
   assert.equal(a.state.game.phase, 'REVIEW', 'review waits for a tap');
   assert.equal((await b.emit('game:continue')).ok, true, 'partner (non-host) can continue');
   await a.waitFor(phaseIs(2, 'ACTIVE'), 'round 2');
+  assert.ok(!phases.includes('COUNTDOWN'), 'no 3-2-1 intro in Couple Mode');
   await a.emit('room:close');
 });
 
@@ -194,6 +199,7 @@ test('tie in couple mode is a perfect match', async () => {
     const rv = await a.waitFor(phaseIs(round, 'REVIEW'), `review ${round}`);
     assert.equal(rv.game.review.winnerId, null);
     await a.emit('game:continue');
+    await pause();
   }
   const final = await a.waitFor((s) => s.lastResults, 'final');
   assert.equal(final.lastResults.isTie, true);

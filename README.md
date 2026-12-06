@@ -55,7 +55,7 @@ A private word duel for two people. It uses the same server, Socket.IO connectio
 **Gameplay**
 
 - 10 rounds with a new random letter each round (never repeated in a game). Both players get the same letter.
-- **No timers.** A Couple round has no countdown: it ends when **both** partners have submitted. If one partner is offline, the round ends when the partner who is online submits. Between rounds there is no auto-advance either: either partner taps **Next round** when you're both ready. Only the short 3-2-1 "get ready" intro remains. Classic Mode keeps its 60-second round and 20-second review timers.
+- **No timers.** A Couple round has no countdown: it ends when **both** partners have submitted. If one partner is offline, the round ends when the partner who is online submits. Between rounds there is no auto-advance either: either partner taps **Next round** when you're both ready. There is no 3-2-1 intro either: the letter appears and you can start typing right away. Classic Mode keeps its 3-2-1 intro, 60-second rounds and 20-second review.
 - The layout has Couple Mode branding and the round number at the top, a large glowing letter in the middle, then the six answers and **SUBMIT**. A bar fixed at the bottom shows both players' **live heart progress** (❤❤❤🤍🤍🤍 = 3 of 6 answers look complete) and scores. Your own hearts update as you type. Your partner's come from the server, which only shares how many answers are complete, never the words.
 - Scoring is identical to Classic: 10 points per valid answer and a speed bonus of +10 / +5 for the first and second complete, valid submissions. The first valid submission wins the round. Duplicate submissions are rejected.
 

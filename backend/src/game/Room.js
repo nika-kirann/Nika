@@ -428,10 +428,16 @@ export class Room {
       gameModel.createRound({ id: roundId, gameId, roundNumber: round, letter }),
     );
 
-    // Short "get ready" countdown, then the 60 second round.
+    // Couple Mode has no timers at all: the round opens immediately and waits for both partners.
+    if (this.untimed) {
+      g.roundStartedAt = Date.now();
+      this.setPhase(PHASES.ACTIVE, null);
+      return;
+    }
+    // Classic: short "get ready" countdown, then the 60 second round.
     this.setPhase(PHASES.COUNTDOWN, GAME_RULES.countdownMs, () => {
       g.roundStartedAt = Date.now();
-      this.setPhase(PHASES.ACTIVE, this.untimed ? null : GAME_RULES.roundDurationMs, () => this.endRound('timeout'));
+      this.setPhase(PHASES.ACTIVE, GAME_RULES.roundDurationMs, () => this.endRound('timeout'));
     });
   }
 
