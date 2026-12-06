@@ -1,0 +1,13 @@
+async function request(path) {
+  const res = await fetch(path, { headers: { Accept: 'application/json' } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  return body;
+}
+
+export const api = {
+  gamesForUser: (userId) => request(`/api/games?userId=${encodeURIComponent(userId)}`),
+  gamesForRoom: (code) => request(`/api/games?roomCode=${encodeURIComponent(code)}`),
+  game: (id) => request(`/api/games/${encodeURIComponent(id)}`),
+  room: (code) => request(`/api/rooms/${encodeURIComponent(code)}`),
+};

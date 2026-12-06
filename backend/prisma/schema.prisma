@@ -1,0 +1,155 @@
+// Alphabet Rush database schema (Neon PostgreSQL via Prisma)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoomStatus {
+  LOBBY
+  PLAYING
+  CLOSED
+}
+
+enum GameStatus {
+  IN_PROGRESS
+  FINISHED
+  ABANDONED
+}
+
+enum RoundStatus {
+  ACTIVE
+  COMPLETED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @db.VarChar(20)
+  avatar    String   @db.VarChar(32)
+  createdAt DateTime @default(now())
+
+  hostedRooms Room[]   @relation("RoomHost")
+  players     Player[]
+}
+
+model Room {
+  id        String     @id @default(cuid())
+  roomCode  String     @db.VarChar(6)
+  hostId    String
+  status    RoomStatus @default(LOBBY)
+  createdAt DateTime   @default(now())
+  closedAt  DateTime?
+
+  host    User     @relation("RoomHost", fields: [hostId], references: [id])
+  players Player[]
+  games   Game[]
+
+  @@index([roomCode])
+  @@index([status])
+}
+
+model Player {
+  id          String   @id @default(cuid())
+  roomId      String
+  userId      String
+  username    String   @db.VarChar(20)
+  avatar      String   @db.VarChar(32)
+  totalScore  Int      @default(0)
+  isConnected Boolean  @default(true)
+  joinedAt    DateTime @default(now())
+
+  room        Room          @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id])
+  answers     Answer[]
+  wonRounds   Round[]       @relation("RoundWinner")
+  gameResults GameResult[]
+
+  @@unique([roomId, userId])
+  @@index([roomId])
+  @@index([userId])
+}
+
+model Game {
+  id           String     @id @default(cuid())
+  roomId       String
+  totalRounds  Int        @default(10)
+  currentRound Int        @default(0)
+  status       GameStatus @default(IN_PROGRESS)
+  isTie        Boolean    @default(false)
+  startedAt    DateTime   @default(now())
+  finishedAt   DateTime?
+
+  room    Room         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  rounds  Round[]
+  results GameResult[]
+
+  @@index([roomId])
+  @@index([status, finishedAt])
+}
+
+model Round {
+  id          String      @id @default(cuid())
+  gameId      String
+  roundNumber Int
+  letter      String      @db.Char(1)
+  winnerId    String?
+  status      RoundStatus @default(ACTIVE)
+  startedAt   DateTime    @default(now())
+  endedAt     DateTime?
+
+  game    Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  winner  Player?  @relation("RoundWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+  answers Answer[]
+
+  @@unique([gameId, roundNumber])
+  @@index([winnerId])
+}
+
+model Answer {
+  id             String   @id @default(cuid())
+  roundId        String
+  playerId       String
+  name           String   @default("") @db.VarChar(40)
+  place          String   @default("") @db.VarChar(40)
+  flower         String   @default("") @db.VarChar(40)
+  food           String   @default("") @db.VarChar(40)
+  animal         String   @default("") @db.VarChar(40)
+  thing          String   @default("") @db.VarChar(40)
+  // Categories the host marked invalid during review, e.g. ["food","thing"]
+  invalidFields  String[] @default([])
+  submitted      Boolean  @default(false)
+  submitOrder    Int?
+  // Milliseconds since the round started, measured by the server
+  submissionTime Int?
+  points         Int      @default(0)
+  speedBonus     Int      @default(0)
+  correctCount   Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  round  Round  @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([roundId, playerId])
+  @@index([playerId])
+}
+
+// Final standings for a finished game, so completed games can be reviewed later.
+model GameResult {
+  id             String @id @default(cuid())
+  gameId         String
+  playerId       String
+  rank           Int
+  totalScore     Int
+  correctAnswers Int
+  speedBonus     Int
+  roundsWon      Int
+
+  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, playerId])
+  @@index([playerId])
+}
