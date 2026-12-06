@@ -19,6 +19,10 @@
   --animate-float: float 9s ease-in-out infinite;
   --animate-glow: glow 2.4s ease-in-out infinite;
   --animate-shimmer: shimmer 3s linear infinite;
+  --animate-heartbeat: heartbeat 1.6s ease-in-out infinite;
+  --animate-rise: rise 12s linear infinite;
+  --color-rose: #fb7185;
+  --color-blush: #fbcfe8;
 
   @keyframes float {
     0%, 100% { transform: translateY(0) rotate(0deg); }
@@ -27,6 +31,17 @@
   @keyframes glow {
     0%, 100% { box-shadow: 0 0 24px rgba(168, 85, 247, 0.55), 0 0 60px rgba(236, 72, 153, 0.25); }
     50% { box-shadow: 0 0 36px rgba(236, 72, 153, 0.7), 0 0 90px rgba(168, 85, 247, 0.35); }
+  }
+  @keyframes heartbeat {
+    0%, 100% { transform: scale(1); }
+    15% { transform: scale(1.18); }
+    30% { transform: scale(1); }
+    45% { transform: scale(1.12); }
+  }
+  @keyframes rise {
+    0% { transform: translateY(0) scale(0.6) rotate(0deg); opacity: 0; }
+    10% { opacity: 0.9; }
+    100% { transform: translateY(-110vh) scale(1.1) rotate(25deg); opacity: 0; }
   }
   @keyframes shimmer {
     from { background-position: 0% 50%; }
@@ -59,6 +74,16 @@
   }
 }
 
+/* Couple Mode: re-tint the whole interface with soft pink, rose and deep purple. */
+.theme-couple {
+  --color-night: #14071c;
+  --color-navy: #241030;
+  --color-ink: #3a1240;
+  --color-neon-purple: #9333ea;
+  --color-neon-pink: #f472b6;
+  --color-neon-cyan: #fda4af;
+}
+
 @layer components {
   .glass {
     @apply min-w-0 rounded-3xl border border-white/10 bg-white/[0.06] shadow-xl shadow-black/30 backdrop-blur-xl;
@@ -69,6 +94,13 @@
   .text-gradient {
     @apply bg-gradient-to-r from-fuchsia-300 via-neon-pink to-neon-purple bg-clip-text text-transparent;
     background-size: 200% auto;
+  }
+  .text-gradient-love {
+    @apply bg-gradient-to-r from-rose-200 via-pink-400 to-fuchsia-400 bg-clip-text text-transparent;
+    background-size: 200% auto;
+  }
+  .heart-glow {
+    filter: drop-shadow(0 0 10px rgba(244, 114, 182, 0.75)) drop-shadow(0 0 26px rgba(236, 72, 153, 0.4));
   }
   .neon-ring {
     box-shadow: 0 0 0 1px rgba(236, 72, 153, 0.5), 0 0 24px rgba(168, 85, 247, 0.45);

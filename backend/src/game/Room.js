@@ -1,6 +1,6 @@
-import { CATEGORIES, GAME_RULES, PHASES, ROOM_LIMITS } from './constants.js';
+import { CATEGORIES, GAME_RULES, PHASES, ROOM_LIMITS, LOVE_MESSAGES, modeConfig } from './constants.js';
 import { pickLetter } from './letters.js';
-import { scoreRound, rankPlayers } from './scoring.js';
+import { scoreRound, rankPlayers, autoCheck } from './scoring.js';
 import { PersistQueue } from '../db/persistQueue.js';
 import * as roomModel from '../models/roomModel.js';
 import * as playerModel from '../models/playerModel.js';
@@ -38,9 +38,14 @@ export class Room {
    * @param {(room: Room) => void} opts.onDispose
    * @param {boolean} opts.persist
    */
-  constructor({ code, io, onDispose, persist = true }) {
+  constructor({ code, io, onDispose, persist = true, mode = 'CLASSIC' }) {
     this.id = newId();
     this.code = code;
+    this.limits = modeConfig(mode);
+    this.mode = this.limits.id;
+    // Couple Mode has no round timer and no review timer: a round ends when both partners have
+    // submitted, and the next one starts when either partner taps "Next round".
+    this.untimed = this.mode === 'COUPLE';
     this.io = io;
     this.onDispose = onDispose;
     this.persist = persist;
@@ -136,8 +141,13 @@ export class Room {
     if (this.status !== 'LOBBY') {
       throw new GameError('A game is in progress in this room. Ask the host to let you in after it ends.', 'IN_PROGRESS');
     }
-    if (this.players.size >= GAME_RULES.maxPlayers) {
-      throw new GameError(`This room is full (${GAME_RULES.maxPlayers} players max).`, 'ROOM_FULL');
+    if (this.players.size >= this.limits.maxPlayers) {
+      throw new GameError(
+        this.mode === 'COUPLE'
+          ? 'This Couple Room already has two players ❤'
+          : `This room is full (${this.limits.maxPlayers} players max).`,
+        'ROOM_FULL',
+      );
     }
     const lower = username.toLowerCase();
     if (this.playerList.some((p) => p.username.toLowerCase() === lower)) {
@@ -159,11 +169,14 @@ export class Room {
     this.userToPlayer.set(userId, player.id);
 
     const isFirst = !this.hostId;
-    if (isFirst) this.hostId = player.id;
+    if (isFirst) {
+      this.hostId = player.id;
+      this.creatorId = player.id; // "Player 1" in Couple Mode
+    }
 
     if (isFirst) {
       this.dbWrite('create room', () =>
-        roomModel.createRoom({ id: this.id, roomCode: this.code, hostId: userId }),
+        roomModel.createRoom({ id: this.id, roomCode: this.code, hostId: userId, mode: this.mode }),
       );
     }
     this.dbWrite('upsert player', async () => {
@@ -257,7 +270,7 @@ export class Room {
     if (this.hostId === playerId) this.transferHost();
 
     if (this.game) {
-      if (this.players.size < GAME_RULES.minPlayers) {
+      if (this.players.size < this.limits.minPlayers) {
         this.notify('info', 'Not enough players left — ending the game early.');
         this.finishGame({ early: true });
         return;
@@ -343,8 +356,12 @@ export class Room {
     this.requireHost(hostPlayerId);
     if (this.status !== 'LOBBY') throw new GameError('A game is already running.');
     const ready = this.connectedPlayers;
-    if (ready.length < GAME_RULES.minPlayers) {
-      throw new GameError(`At least ${GAME_RULES.minPlayers} connected players are needed to start.`);
+    if (ready.length < this.limits.minPlayers) {
+      throw new GameError(
+        this.mode === 'COUPLE'
+          ? 'Your partner needs to join (and be online) before you can start ❤'
+          : `At least ${this.limits.minPlayers} connected players are needed to start.`,
+      );
     }
     // Disconnected lobby players are left out of the new game.
     for (const p of this.playerList) if (!p.connected) this.removePlayer(p.id, 'timeout');
@@ -377,7 +394,7 @@ export class Room {
     const g = this.game;
     this.dbWrite('room playing', () => roomModel.updateRoom(this.id, { status: 'PLAYING' }));
     this.dbWrite('create game', () =>
-      gameModel.createGame({ id: g.id, roomId: this.id, totalRounds: g.totalRounds }),
+      gameModel.createGame({ id: g.id, roomId: this.id, totalRounds: g.totalRounds, mode: this.mode }),
     );
     this.notify('start', 'The game is starting!');
     this.startRound();
@@ -403,6 +420,7 @@ export class Room {
         submitOrder: null,
         submissionTime: null,
         invalidFields: new Set(),
+        progress: 0,
       });
     }
     const { id: gameId, roundId, round, letter } = g;
@@ -413,15 +431,23 @@ export class Room {
     // Short "get ready" countdown, then the 60 second round.
     this.setPhase(PHASES.COUNTDOWN, GAME_RULES.countdownMs, () => {
       g.roundStartedAt = Date.now();
-      this.setPhase(PHASES.ACTIVE, GAME_RULES.roundDurationMs, () => this.endRound('timeout'));
+      this.setPhase(PHASES.ACTIVE, this.untimed ? null : GAME_RULES.roundDurationMs, () => this.endRound('timeout'));
     });
   }
 
+  /** durationMs = null means the phase has no time limit (Couple Mode rounds and reviews). */
   setPhase(phase, durationMs, onEnd) {
     const g = this.game;
     this.clearTimer(g.phaseTimer);
     this.clearTimer(g.tickTimer);
     g.phase = phase;
+    if (durationMs == null) {
+      g.phaseEndsAt = null;
+      g.phaseTimer = null;
+      g.tickTimer = null;
+      this.broadcast();
+      return;
+    }
     g.phaseEndsAt = Date.now() + durationMs;
     g.phaseTimer = this.setTimer(onEnd, durationMs);
     // Server-driven clock: every client renders the remaining time it receives.
@@ -446,6 +472,16 @@ export class Room {
     const entry = g.entries.get(playerId);
     if (!entry || entry.submitted) return;
     entry.answers = cleanAnswers(rawAnswers);
+    // Live progress (how many answers look valid) is shared with everyone; the words are not.
+    const progress = this.progressOf(entry);
+    if (progress !== entry.progress) {
+      entry.progress = progress;
+      this.broadcast();
+    }
+  }
+
+  progressOf(entry) {
+    return CATEGORIES.filter((c) => !autoCheck(entry.answers[c], this.game.letter)).length;
   }
 
   submit(playerId, rawAnswers) {
@@ -464,6 +500,7 @@ export class Room {
     entry.submitted = true;
     entry.submitOrder = g.submitCounter;
     entry.submissionTime = Date.now() - g.roundStartedAt;
+    entry.progress = this.progressOf(entry);
     this.touch();
 
     const player = this.players.get(playerId);
@@ -503,12 +540,20 @@ export class Room {
     if (!g || g.phase !== PHASES.ACTIVE) return;
     g.endReason = reason;
     this.computeReview();
+    if (this.mode === 'COUPLE') this.pickLoveMessage();
     const winner = g.review.winnerId && g.participants.get(g.review.winnerId);
     this.notify(
       'round',
       winner ? `${winner.username} wins round ${g.round}!` : `Round ${g.round}: no winner`,
     );
-    this.setPhase(PHASES.REVIEW, GAME_RULES.reviewMs, () => this.finalizeRound());
+    this.setPhase(PHASES.REVIEW, this.untimed ? null : GAME_RULES.reviewMs, () => this.finalizeRound());
+  }
+
+  /** Couple Mode: a random cute message that fits whether the round had a winner. */
+  pickLoveMessage() {
+    const g = this.game;
+    const pool = g.review.winnerId ? LOVE_MESSAGES.won : LOVE_MESSAGES.noWinner;
+    g.loveMessage = pool[Math.floor(Math.random() * pool.length)];
   }
 
   /** Host review: toggle a single answer between valid and invalid. */
@@ -521,13 +566,16 @@ export class Room {
     if (!entry) throw new GameError('No answers for that player.');
     if (invalid) entry.invalidFields.add(category);
     else entry.invalidFields.delete(category);
+    const hadWinner = Boolean(g.review?.winnerId);
     this.computeReview();
+    if (this.mode === 'COUPLE' && hadWinner !== Boolean(g.review.winnerId)) this.pickLoveMessage();
     this.touch();
     this.broadcast();
   }
 
   continueNow(hostPlayerId) {
-    this.requireHost(hostPlayerId);
+    // Without a review timer, either partner may move a Couple game on.
+    if (!this.untimed) this.requireHost(hostPlayerId);
     const g = this.game;
     if (!g || g.phase !== PHASES.REVIEW) throw new GameError('Nothing to continue right now.');
     this.finalizeRound();
@@ -586,6 +634,8 @@ export class Room {
 
     this.lastResults = {
       gameId: g.id,
+      mode: this.mode,
+      playerOneId: this.creatorId,
       endedEarly: early,
       roundsPlayed,
       totalRounds: g.totalRounds,
@@ -631,6 +681,7 @@ export class Room {
         submitted: e.submitted,
         submitOrder: e.submitOrder,
         submissionTime: e.submissionTime,
+        progress: e.progress ?? 0,
       }));
 
     let review = null;
@@ -638,6 +689,7 @@ export class Room {
       review = {
         winnerId: g.review.winnerId,
         endReason: g.endReason,
+        loveMessage: this.mode === 'COUPLE' ? g.loveMessage : null,
         results: [...g.review.results.values()],
       };
     }
@@ -649,9 +701,10 @@ export class Room {
       phase: g.phase,
       letter: g.phase === PHASES.COUNTDOWN ? null : g.letter,
       usedLetters: g.phase === PHASES.COUNTDOWN ? g.usedLetters.slice(0, -1) : g.usedLetters,
+      timed: !this.untimed,
       phaseEndsAt: g.phaseEndsAt,
-      remainingMs: Math.max(0, g.phaseEndsAt - Date.now()),
-      roundDurationMs: GAME_RULES.roundDurationMs,
+      remainingMs: g.phaseEndsAt == null ? null : Math.max(0, g.phaseEndsAt - Date.now()),
+      roundDurationMs: this.untimed ? null : GAME_RULES.roundDurationMs,
       reviewMs: GAME_RULES.reviewMs,
       status,
       scores: [...g.scores.entries()].map(([playerId, s]) => ({ playerId, ...s })),
@@ -671,15 +724,17 @@ export class Room {
     const entry = g?.entries.get(playerId);
     return {
       code: this.code,
+      mode: this.mode,
+      creatorId: this.creatorId,
       status: this.status,
       hostId: this.hostId,
       meId: playerId,
       serverNow: Date.now(),
       rules: {
-        minPlayers: GAME_RULES.minPlayers,
-        maxPlayers: GAME_RULES.maxPlayers,
+        minPlayers: this.limits.minPlayers,
+        maxPlayers: this.limits.maxPlayers,
         totalRounds: GAME_RULES.totalRounds,
-        roundDurationMs: GAME_RULES.roundDurationMs,
+        roundDurationMs: this.untimed ? null : GAME_RULES.roundDurationMs,
         maxAnswerLength: GAME_RULES.maxAnswerLength,
       },
       players: this.playerList.map((p) => ({

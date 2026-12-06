@@ -2,7 +2,10 @@
 
 **Think Fast. Type Faster. Win Together.**
 
-A real-time multiplayer word game for phones, tablets and desktops. Each round every player gets the same random letter and races to fill six categories (Name, Place, Flower, Food, Animal, Thing). There are 10 rounds per game and 2–10 players per private room.
+A real-time multiplayer word game for phones, tablets and desktops. Each round every player gets the same random letter and races to fill six categories (Name, Place, Flower, Food, Animal, Thing). There are 10 rounds per game and two modes:
+
+- **Classic Mode 🎮**: 2–10 players, competitive, with a standard leaderboard.
+- **Couple Mode ❤**: exactly 2 players, with a romantic theme, live heart progress, love messages and a special couple winner screen. See [Couple Mode](#couple-mode-) below.
 
 | Layer | Tech |
 | --- | --- |
@@ -38,6 +41,52 @@ No Redis, no paid APIs, no file storage. Sounds are generated in the browser wit
 
 ---
 
+## Couple Mode ❤
+
+A private word duel for two people. It uses the same server, Socket.IO connection, database and scoring rules as Classic Mode, and Classic Mode is unchanged.
+
+**How to play**
+
+1. On the home page, tap the **Couple Mode ❤** card, then **CREATE ROOM** (or **PLAY NOW ❤**). Enter your name, pick an avatar and tap **Create Couple Room ❤**.
+2. Share the 6-character code. **Invite partner** opens your phone's share sheet with *"Someone special is waiting for you ❤"* and a join link.
+3. Your partner opens the link (or **JOIN ROOM** and types the code). The join screen shows the invitation with your avatar. A third person is refused: *"This Couple Room already has two players ❤"*.
+4. The room creator (Player 1, the host) taps **Start Game ❤** once both of you are online.
+
+**Gameplay**
+
+- 10 rounds with a new random letter each round (never repeated in a game). Both players get the same letter.
+- **No timers.** A Couple round has no countdown: it ends when **both** partners have submitted. If one partner is offline, the round ends when the partner who is online submits. Between rounds there is no auto-advance either: either partner taps **Next round** when you're both ready. Only the short 3-2-1 "get ready" intro remains. Classic Mode keeps its 60-second round and 20-second review timers.
+- The layout has Couple Mode branding and the round number at the top, a large glowing letter in the middle, then the six answers and **SUBMIT**. A bar fixed at the bottom shows both players' **live heart progress** (❤❤❤🤍🤍🤍 = 3 of 6 answers look complete) and scores. Your own hearts update as you type. Your partner's come from the server, which only shares how many answers are complete, never the words.
+- Scoring is identical to Classic: 10 points per valid answer and a speed bonus of +10 / +5 for the first and second complete, valid submissions. The first valid submission wins the round. Duplicate submissions are rejected.
+
+**After each round**
+
+- A heart animation highlights the round winner's avatar, with a cute winner banner (or "No winner this round").
+- A random **love message** chosen by the server, so you both see the same one. It matches whether the round had a winner, e.g. *"You're my favourite teammate ❤"*, *"Love is competitive sometimes! 😂"*.
+- Both players' answers side by side with ✓/✗, the points earned and submission times. The host can tap an answer to reject or restore it.
+- The **couple scoreboard**: total points, rounds won, correct answers and speed bonuses for each partner.
+
+**Final results**
+
+| Outcome | Title | Message |
+| --- | --- | --- |
+| Player 1 (room creator) wins | 🏆 THE WORD CHAMPION ❤ | "Congratulations! You defeated your favourite person!" |
+| Player 2 wins | 🏆 THE WORD CHAMPION ❤ | "Looks like love wasn't enough to beat those typing skills!" |
+| Equal scores | 💕 PERFECT MATCH! | "Neither of you lost. You're a perfect match!" |
+
+The final screen shows both avatars, final scores, rounds won, correct answers, a winner animation, confetti and floating hearts, plus the round-by-round breakdown and every answer.
+
+- **PLAY AGAIN ❤**: the host starts a rematch immediately. The partner's button asks the host for one.
+- **BACK TO HOME**: leaves the room and returns to the home page.
+
+**History**
+
+Couple matches are stored in Neon (`Game.mode = COUPLE`). On the **Game history** page, use the **Couple ❤** filter to see previous matches with both partners' scores, the date and the winner (or perfect match). Open one for the couple results screen and the round-by-round results.
+
+**Reconnection**: refreshing, switching apps or a network drop keeps your seat, the round and the answers you had typed. Your partner sees you as offline until you are back.
+
+---
+
 ## Project structure
 
 ```
@@ -48,7 +97,7 @@ alphabet-rush/
 ├── backend/
 │   ├── prisma/
 │   │   ├── schema.prisma    # Users, Rooms, Players, Games, Rounds, Answers, GameResults
-│   │   └── migrations/      # Prisma SQL migrations
+│   │   └── migrations/      # Prisma SQL migrations (init, couple_mode)
 │   ├── prisma.config.js     # Prisma 7 config (reads DATABASE_URL)
 │   ├── src/
 │   │   ├── index.js         # HTTP + Socket.IO server, graceful shutdown
@@ -67,7 +116,8 @@ alphabet-rush/
     ├── vite.config.js       # Dev proxy to the backend (same origin as production)
     └── src/
         ├── pages/           # Landing, Play (create/join), Lobby, Gameplay, Round results,
-        │                    # Final results, History, Game detail
+        │   │                # Final results, History, Game detail
+        │   └── couple/      # Couple Mode lobby, gameplay, round results, final results
         ├── components/      # ui/ (Button, Modal, Avatar…), game/, layout/
         ├── context/         # Game (socket state), Toasts, Sound
         ├── hooks/           # Countdown, confetti, media query
@@ -163,6 +213,7 @@ This runs:
 
 - **Unit tests**: scoring, validation, case and space handling, speed bonuses, host invalidation, ties, unique letters, room codes and usernames.
 - **Multiplayer end-to-end tests**: these start the real server and connect several real Socket.IO clients (shortened timers via `ROUND_DURATION_MS`, `COUNTDOWN_MS`, `REVIEW_MS`). They cover room create/join/validation, the 10-player limit, kick, leave, close, host transfer and host-only permissions. They also play a **complete 10-round game** with simultaneous submissions, duplicate-submit rejection, a timeout round, host review, a mid-round disconnect + resume (with the draft restored), and a rematch. Finally they check every round, answer and result in Postgres and through the history API.
+- **Couple Mode tests**: the exactly-two-players limit (a third player is refused), host-only start, invitation info, that rounds and reviews never end on a timer (and either partner can continue), and a full 10-round couple game. That game checks identical letters, live heart progress, love messages, scoring and round winners, a reconnect mid-round, `COUPLE` rows in Postgres, history filtering by mode, a rematch and a tie ("perfect match").
 
 The tests need a database in `backend/.env` (they create rows; use a dev database, not production).
 
@@ -217,10 +268,10 @@ docker run -p 8000:8000 --env-file backend/.env -e NODE_ENV=production alphabet-
 | --- | --- | --- |
 | GET | `/healthz` | Liveness check, always `200 {"status":"ok"}` |
 | GET | `/api/health` | Database connectivity + live room counts |
-| GET | `/api/rooms/:code` | Whether a room code exists (status, player count) |
-| GET | `/api/games?userId=…` | Finished games for an anonymous device user |
-| GET | `/api/games?roomCode=…` | Finished games played under a room code |
+| GET | `/api/rooms/:code` | Whether a room code exists (mode, status, player count, host for the invitation) |
+| GET | `/api/games?userId=…[&mode=CLASSIC\|COUPLE]` | Finished games for an anonymous device user |
+| GET | `/api/games?roomCode=…[&mode=…]` | Finished games played under a room code |
 | GET | `/api/games/:id` | Full game: rankings, rounds, every answer |
 
-Socket.IO events (client → server, all acknowledged): `room:create`, `room:join`, `session:resume`, `room:leave`, `room:kick`, `room:close`, `game:start`, `game:draft`, `game:submit`, `game:review`, `game:continue`, `game:rematch`, `time:sync`.
+Socket.IO events (client → server, all acknowledged): `room:create` (with `mode: "CLASSIC" | "COUPLE"`), `room:join`, `session:resume`, `room:leave`, `room:kick`, `room:close`, `game:start`, `game:draft`, `game:submit`, `game:review`, `game:continue`, `game:rematch`, `time:sync`.
 Server → client: `room:state`, `round:tick`, `notify`, `room:kicked`, `room:closed`, `session:replaced`, `server:shutdown`.

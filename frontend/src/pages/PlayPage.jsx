@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, LogIn, Shuffle, ArrowLeft } from 'lucide-react';
+import { Plus, LogIn, Shuffle, ArrowLeft, Heart, Gamepad2 } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar.jsx';
 import { Page } from '../components/layout/Page.jsx';
 import { Footer } from '../components/layout/Footer.jsx';
@@ -14,6 +14,8 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useSound } from '../context/SoundContext.jsx';
 import { randomAvatarId } from '../utils/avatars.js';
 import { cn } from '../utils/format.js';
+import { api } from '../lib/api.js';
+import { usePageMode } from '../hooks/usePageMode.js';
 
 const CODE_CHARS = /[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g;
 const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.\-]{1,15}$/u;
@@ -21,7 +23,7 @@ const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.\-]{1,15}$/u;
 export default function PlayPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { profile, createRoom, joinRoom, room, connection } = useGame();
+  const { profile, createRoom, joinRoom, room, connection, setPreferredMode } = useGame();
   const toast = useToast();
   const { play } = useSound();
 
@@ -32,7 +34,37 @@ export default function PlayPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const gameType = params.get('type') === 'couple' ? 'COUPLE' : 'CLASSIC';
+  const [joinInfo, setJoinInfo] = useState(null);
+
   useEffect(() => setError(''), [mode, code, username]);
+
+  // Look the code up so we can show who is waiting (and switch to the Couple look for couple rooms).
+  useEffect(() => {
+    setJoinInfo(null);
+    if (mode !== 'join' || code.length !== 6) return undefined;
+    let cancelled = false;
+    api
+      .room(code)
+      .then((info) => !cancelled && setJoinInfo(info))
+      .catch((e) => !cancelled && setJoinInfo({ error: e.message }));
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, code]);
+
+  const couple = mode === 'join' ? joinInfo?.mode === 'COUPLE' || (!joinInfo?.mode && gameType === 'COUPLE') : gameType === 'COUPLE';
+  usePageMode(couple ? 'COUPLE' : 'CLASSIC');
+
+  const setType = (t) => {
+    setPreferredMode(t);
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (t === 'COUPLE') next.set('type', 'couple');
+      else next.delete('type');
+      return next;
+    }, { replace: true });
+  };
 
   const nameValid = useMemo(() => NAME_RE.test(username.trim()), [username]);
   const codeValid = code.length === 6;
@@ -56,7 +88,7 @@ export default function PlayPage() {
     }
     setBusy(true);
     const payload = { username: username.trim(), avatar };
-    const res = mode === 'create' ? await createRoom(payload) : await joinRoom({ ...payload, code });
+    const res = mode === 'create' ? await createRoom({ ...payload, mode: gameType }) : await joinRoom({ ...payload, code });
     setBusy(false);
     if (!res.ok) {
       setError(res.error);
@@ -64,7 +96,12 @@ export default function PlayPage() {
       return;
     }
     play('go');
-    toast.success(mode === 'create' ? `Room ${res.code} created!` : `Joined room ${res.code}`);
+    const isCouple = res.state?.mode === 'COUPLE';
+    toast.success(
+      mode === 'create'
+        ? isCouple ? `Couple Room ${res.code} created ❤` : `Room ${res.code} created!`
+        : isCouple ? 'You joined your partner ❤' : `Joined room ${res.code}`,
+    );
     navigate(`/room/${res.code}`);
   };
 
@@ -86,7 +123,7 @@ export default function PlayPage() {
           <GlassCard strong initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="p-5 sm:p-7">
             <div className="relative mb-6 grid grid-cols-2 rounded-2xl bg-black/30 p-1" role="tablist">
               {[
-                { id: 'create', label: 'Create Room', icon: Plus },
+                { id: 'create', label: couple ? 'Create ❤ Room' : 'Create Room', icon: Plus },
                 { id: 'join', label: 'Join Room', icon: LogIn },
               ].map((t) => (
                 <button
@@ -138,6 +175,60 @@ export default function PlayPage() {
               </div>
 
               <AnimatePresence initial={false}>
+                {mode === 'create' && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                    <span className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Game mode</span>
+                    <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Game mode">
+                      {[
+                        { id: 'CLASSIC', label: 'Classic 🎮', sub: '2–10 players', icon: Gamepad2 },
+                        { id: 'COUPLE', label: 'Couple ❤', sub: 'Exactly 2 players', icon: Heart },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={gameType === t.id}
+                          onClick={() => setType(t.id)}
+                          className={cn(
+                            'flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-left transition',
+                            gameType === t.id ? 'border-neon-pink/70 bg-neon-pink/15 shadow-[0_0_20px_rgba(236,72,153,0.25)]' : 'border-white/10 bg-white/[0.04] text-slate-300',
+                          )}
+                        >
+                          <t.icon className={cn('h-5 w-5 shrink-0', t.id === 'COUPLE' && 'fill-pink-400 text-pink-400')} />
+                          <span>
+                            <span className="block text-sm font-bold">{t.label}</span>
+                            <span className="block text-[11px] text-slate-400">{t.sub}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <AnimatePresence initial={false}>
+                {mode === 'join' && joinInfo?.mode === 'COUPLE' && joinInfo.host && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    className="relative overflow-hidden rounded-2xl border border-pink-300/40 bg-gradient-to-br from-rose-500/20 to-fuchsia-700/20 p-4 text-center"
+                  >
+                    <p className="font-display text-base font-bold text-pink-100">Someone special is waiting for you ❤</p>
+                    <div className="mt-3 flex items-center justify-center gap-3">
+                      <Avatar id={joinInfo.host.avatar} size="md" />
+                      <span className="text-2xl animate-heartbeat heart-glow">❤️</span>
+                      <Avatar id={avatar} size="md" />
+                    </div>
+                    <p className="mt-2 text-sm text-pink-100/80">
+                      <b>{joinInfo.host.username}</b> invited you to a Couple Room
+                      {joinInfo.players >= joinInfo.maxPlayers && ' — but it already has two players.'}
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <AnimatePresence initial={false}>
                 {mode === 'join' && (
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                     <label htmlFor="code" className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">
@@ -167,7 +258,11 @@ export default function PlayPage() {
               </AnimatePresence>
 
               <Button type="submit" size="lg" loading={busy} disabled={!canSubmit || connection !== 'connected'} icon={mode === 'create' ? Plus : LogIn}>
-                {connection !== 'connected' ? 'Connecting…' : mode === 'create' ? 'Create Room' : 'Join Room'}
+                {connection !== 'connected'
+                  ? 'Connecting…'
+                  : mode === 'create'
+                    ? couple ? 'Create Couple Room ❤' : 'Create Room'
+                    : couple ? 'Join your partner ❤' : 'Join Room'}
               </Button>
               <p className="text-center text-xs text-slate-500">No sign-up needed. Rooms are private — only people with the code can join.</p>
             </form>

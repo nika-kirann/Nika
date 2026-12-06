@@ -8,6 +8,10 @@ import LobbyPage from './LobbyPage.jsx';
 import GameplayPage from './GameplayPage.jsx';
 import RoundResultsPage from './RoundResultsPage.jsx';
 import FinalResultsPage from './FinalResultsPage.jsx';
+import CoupleLobbyPage from './couple/CoupleLobbyPage.jsx';
+import CoupleGameplayPage from './couple/CoupleGameplayPage.jsx';
+import CoupleRoundResultsPage from './couple/CoupleRoundResultsPage.jsx';
+import CoupleFinalResultsPage from './couple/CoupleFinalResultsPage.jsx';
 
 /**
  * /room/:code — the server's room state decides which screen is shown:
@@ -38,12 +42,20 @@ export default function RoomPage() {
   if (room.status === 'PLAYING' && room.game) view = room.game.phase === 'REVIEW' ? 'review' : 'play';
   else if (room.lastResults && dismissedResults !== room.lastResults.gameId) view = 'results';
 
-  const screens = {
-    lobby: <LobbyPage />,
-    play: <GameplayPage />,
-    review: <RoundResultsPage />,
-    results: <FinalResultsPage />,
-  };
+  const screens =
+    room.mode === 'COUPLE'
+      ? {
+          lobby: <CoupleLobbyPage />,
+          play: <CoupleGameplayPage />,
+          review: <CoupleRoundResultsPage />,
+          results: <CoupleFinalResultsPage />,
+        }
+      : {
+          lobby: <LobbyPage />,
+          play: <GameplayPage />,
+          review: <RoundResultsPage />,
+          results: <FinalResultsPage />,
+        };
   const viewKey = view === 'play' || view === 'review' ? `${view}-${room.game.round}` : view;
 
   return (

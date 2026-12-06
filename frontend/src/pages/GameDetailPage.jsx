@@ -12,6 +12,9 @@ import { useGame } from '../context/GameContext.jsx';
 import { api } from '../lib/api.js';
 import { formatDate } from '../utils/format.js';
 import { CATEGORIES } from '../utils/categories.js';
+import { CoupleFinale } from '../components/game/CoupleFinale.jsx';
+import { couplePair } from '../utils/couple.js';
+import { usePageMode } from '../hooks/usePageMode.js';
 
 /** Turns the saved game from the API into the same shape the live results screen uses. */
 function toView(game) {
@@ -56,6 +59,9 @@ export default function GameDetailPage() {
   }, [gameId]);
 
   const view = data && toView(data);
+  const isCouple = data?.mode === 'COUPLE';
+  usePageMode(isCouple ? 'COUPLE' : 'CLASSIC');
+  const playerOneId = isCouple ? data.results.find((r) => r.player.userId === data.room.hostId)?.player.id : null;
   const me = view?.ranking.find((p) => data.results.find((r) => r.player.id === p.id)?.player.userId === profile.userId);
 
   return (
@@ -69,9 +75,20 @@ export default function GameDetailPage() {
         {!data && !error && <Spinner label="Loading game…" />}
         {view && (
           <>
-            <GlassCard strong className="px-4 py-8">
-              <WinnerSpotlight winners={view.winners} isTie={data.isTie} />
+            <GlassCard strong className="relative overflow-hidden px-4 py-8">
+              {isCouple ? (
+                <CoupleFinale
+                  pair={couplePair(view.ranking, playerOneId).filter(Boolean)}
+                  winners={view.winners.map((w) => w.id)}
+                  isTie={data.isTie}
+                  playerOneId={playerOneId}
+                  meId={me?.id}
+                />
+              ) : (
+                <WinnerSpotlight winners={view.winners} isTie={data.isTie} />
+              )}
               <p className="mt-4 text-center text-sm text-slate-400">
+                {isCouple && '❤ Couple match · '}
                 {formatDate(data.finishedAt)} · Room {data.room.roomCode} · {data.currentRound} rounds
               </p>
             </GlassCard>

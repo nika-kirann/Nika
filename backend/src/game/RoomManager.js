@@ -13,7 +13,7 @@ export class RoomManager {
     this.sweepTimer.unref?.();
   }
 
-  createRoom() {
+  createRoom(mode = 'CLASSIC') {
     if (this.rooms.size >= ROOM_LIMITS.maxRooms) {
       throw new GameError('The server is busy right now. Please try again in a minute.', 'BUSY');
     }
@@ -22,6 +22,7 @@ export class RoomManager {
       code,
       io: this.io,
       persist: this.persist,
+      mode,
       onDispose: (r) => this.rooms.delete(r.code),
     });
     this.rooms.set(code, room);

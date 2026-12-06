@@ -1,7 +1,7 @@
 import { prisma } from '../db/prisma.js';
 
-export const createRoom = ({ id, roomCode, hostId }) =>
-  prisma.room.create({ data: { id, roomCode, hostId, status: 'LOBBY' } });
+export const createRoom = ({ id, roomCode, hostId, mode = 'CLASSIC' }) =>
+  prisma.room.create({ data: { id, roomCode, hostId, mode, status: 'LOBBY' } });
 
 export const updateRoom = (id, data) => prisma.room.update({ where: { id }, data });
 

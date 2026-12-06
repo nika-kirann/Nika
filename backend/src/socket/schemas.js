@@ -13,7 +13,7 @@ const identity = {
 };
 
 export const schemas = {
-  'room:create': z.object(identity).strict(),
+  'room:create': z.object({ ...identity, mode: z.enum(['CLASSIC', 'COUPLE']).optional() }).strict(),
   'room:join': z.object({ ...identity, code: z.string().min(1).max(12) }).strict(),
   'session:resume': z.object({ code: z.string().max(12), token: z.string().min(10).max(64) }).strict(),
   'room:leave': z.object({}).strict().optional(),

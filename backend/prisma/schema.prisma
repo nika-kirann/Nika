@@ -8,6 +8,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum GameMode {
+  CLASSIC
+  COUPLE
+}
+
 enum RoomStatus {
   LOBBY
   PLAYING
@@ -38,6 +43,7 @@ model User {
 model Room {
   id        String     @id @default(cuid())
   roomCode  String     @db.VarChar(6)
+  mode      GameMode   @default(CLASSIC)
   hostId    String
   status    RoomStatus @default(LOBBY)
   createdAt DateTime   @default(now())
@@ -75,6 +81,7 @@ model Player {
 model Game {
   id           String     @id @default(cuid())
   roomId       String
+  mode         GameMode   @default(CLASSIC)
   totalRounds  Int        @default(10)
   currentRound Int        @default(0)
   status       GameStatus @default(IN_PROGRESS)
@@ -88,6 +95,7 @@ model Game {
 
   @@index([roomId])
   @@index([status, finishedAt])
+  @@index([mode, finishedAt])
 }
 
 model Round {

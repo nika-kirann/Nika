@@ -33,6 +33,13 @@ export function GameProvider({ children }) {
   const [deadline, setDeadline] = useState(null); // local timestamp when the current phase ends
   const [dismissedResults, setDismissedResults] = useState(null);
   const [notice, setNotice] = useState(null); // blocking modal: kicked / closed / replaced
+  // Visual theme: a page can ask for a mode's look (landing/play/history); otherwise the room decides.
+  const [pageMode, setPageMode] = useState(null);
+  const [preferredMode, setPreferredModeState] = useState(() => storage.getMode());
+  const setPreferredMode = useCallback((m) => {
+    storage.setMode(m);
+    setPreferredModeState(m);
+  }, []);
   const [profile, setProfileState] = useState(() => {
     const p = storage.getProfile();
     return p && p.username ? p : { username: p?.username || '', avatar: p?.avatar || randomAvatarId(), userId: p?.userId || null };
@@ -63,7 +70,8 @@ export function GameProvider({ children }) {
     if (!state) return;
     meIdRef.current = state.meId;
     setRoom(state);
-    if (state.game) setDeadline(Date.now() + state.game.remainingMs);
+    // Untimed phases (Couple Mode rounds) have no deadline.
+    if (state.game && state.game.remainingMs != null) setDeadline(Date.now() + state.game.remainingMs);
     else setDeadline(null);
   }, []);
 
@@ -190,9 +198,9 @@ export function GameProvider({ children }) {
   );
 
   const createRoom = useCallback(
-    async ({ username, avatar }) => {
+    async ({ username, avatar, mode = 'CLASSIC' }) => {
       setProfile({ username, avatar });
-      const res = await emitAck('room:create', { username, avatar, userId: profile.userId });
+      const res = await emitAck('room:create', { username, avatar, mode, userId: profile.userId });
       return seat(res);
     },
     [profile.userId, seat, setProfile],
@@ -235,7 +243,12 @@ export function GameProvider({ children }) {
 
   const value = useMemo(() => {
     const me = room?.players.find((p) => p.id === room.meId) || null;
+    const themeMode = pageMode || room?.mode || 'CLASSIC';
     return {
+      theme: themeMode === 'COUPLE' ? 'couple' : 'classic',
+      setPageMode,
+      preferredMode,
+      setPreferredMode,
       connection,
       room,
       me,
@@ -263,7 +276,7 @@ export function GameProvider({ children }) {
       continueRound: () => action('game:continue'),
       rematch: () => action('game:rematch'),
     };
-  }, [connection, room, resuming, deadline, profile, setProfile, notice, dismissedResults, createRoom, joinRoom, leaveRoom, saveDraft, action]);
+  }, [pageMode, preferredMode, setPreferredMode, connection, room, resuming, deadline, profile, setProfile, notice, dismissedResults, createRoom, joinRoom, leaveRoom, saveDraft, action]);
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }

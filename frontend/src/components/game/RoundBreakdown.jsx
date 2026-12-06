@@ -9,7 +9,7 @@ export function RoundBreakdown({ rounds, players }) {
   if (!rounds?.length) return null;
   return (
     <div className="scrollbar-thin -mx-1 overflow-x-auto px-1">
-      <table className="w-full min-w-[420px] border-separate border-spacing-y-1 text-sm">
+      <table className="w-full border-separate border-spacing-y-1 text-sm" style={{ minWidth: 90 + players.length * 72 }}>
         <thead>
           <tr className="text-xs uppercase tracking-wider text-slate-400">
             <th className="sticky left-0 z-10 bg-navy/90 px-2 py-2 text-left backdrop-blur">Round</th>

@@ -26,14 +26,16 @@ export function gameRoutes() {
   router.get('/', async (req, res, next) => {
     try {
       const { userId, roomCode } = req.query;
+      const mode = ['CLASSIC', 'COUPLE'].includes(req.query.mode) ? req.query.mode : undefined;
+      if (req.query.mode && !mode) return res.status(400).json({ error: 'Invalid mode' });
       if (userId) {
         if (!isUuid(userId)) return res.status(400).json({ error: 'Invalid user id' });
-        return res.json({ games: await gameModel.listGamesForUser(userId) });
+        return res.json({ games: await gameModel.listGamesForUser(userId, { mode }) });
       }
       if (roomCode) {
         const code = normalizeRoomCode(roomCode);
         if (!code) return res.status(400).json({ error: 'Invalid room code' });
-        return res.json({ games: await gameModel.listGamesForRoomCode(code) });
+        return res.json({ games: await gameModel.listGamesForRoomCode(code, { mode }) });
       }
       return res.status(400).json({ error: 'Pass userId or roomCode' });
     } catch (err) {

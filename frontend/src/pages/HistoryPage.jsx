@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { History, Search, Trophy, ChevronRight, Gamepad2 } from 'lucide-react';
+import { History, Search, Trophy, ChevronRight, Gamepad2, Heart } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar.jsx';
 import { Page } from '../components/layout/Page.jsx';
 import { Footer } from '../components/layout/Footer.jsx';
@@ -11,9 +11,49 @@ import { Avatar } from '../components/ui/Avatar.jsx';
 import { Spinner } from '../components/ui/Spinner.jsx';
 import { useGame } from '../context/GameContext.jsx';
 import { api } from '../lib/api.js';
-import { formatDate } from '../utils/format.js';
+import { formatDate, cn } from '../utils/format.js';
+import { usePageMode } from '../hooks/usePageMode.js';
+
+const FILTERS = [
+  { id: '', label: 'All' },
+  { id: 'CLASSIC', label: 'Classic 🎮' },
+  { id: 'COUPLE', label: 'Couple ❤' },
+];
+
+/** Couple match row: "Ana 320 ❤ 290 Ben" with the winner (or perfect match). */
+function CoupleRow({ game, userId, i }) {
+  const one = game.results.find((r) => r.player.userId === game.room.hostId) || game.results[0];
+  const two = game.results.find((r) => r !== one);
+  const mine = game.results.find((r) => r.player.userId === userId);
+  const winner = game.isTie ? null : game.results.find((r) => r.rank === 1);
+  return (
+    <motion.li initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+      <Link to={`/history/${game.id}`} className="glass flex items-center gap-3 border-pink-300/25 bg-gradient-to-r from-rose-500/10 to-fuchsia-600/10 p-3 transition hover:border-pink-300/60 sm:p-4">
+        <Heart className="h-5 w-5 shrink-0 fill-pink-400 text-pink-400" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-sm font-semibold sm:text-base">
+            {[one, two].filter(Boolean).map((r, idx) => (
+              <span key={r.player.id} className={cn('flex min-w-0 items-center gap-1.5', idx === 1 && 'flex-row-reverse')}>
+                <Avatar id={r.player.avatar} size="xs" />
+                <span className="truncate">{r.player.userId === userId ? 'You' : r.player.username}</span>
+                <b className="font-display tabular-nums text-pink-200">{r.totalScore}</b>
+                {idx === 0 && <span className="text-xs">❤</span>}
+              </span>
+            ))}
+          </div>
+          <p className="truncate text-xs text-slate-400">
+            {formatDate(game.finishedAt)} · {game.isTie ? '💕 Perfect match' : `🏆 ${winner?.player.username} won`}
+            {mine && !game.isTie && (mine.rank === 1 ? ' · you won' : ' · partner won')}
+          </p>
+        </div>
+        <ChevronRight className="h-5 w-5 text-slate-500" />
+      </Link>
+    </motion.li>
+  );
+}
 
 function GameRow({ game, userId, i }) {
+  if (game.mode === 'COUPLE') return <CoupleRow game={game} userId={userId} i={i} />;
   const mine = game.results.find((r) => r.player.userId === userId);
   const winners = game.results.filter((r) => r.rank === 1);
   return (
@@ -48,6 +88,9 @@ function GameRow({ game, userId, i }) {
 
 export default function HistoryPage() {
   const { profile } = useGame();
+  const [params, setParams] = useSearchParams();
+  const mode = ['CLASSIC', 'COUPLE'].includes(params.get('mode')) ? params.get('mode') : '';
+  usePageMode(mode === 'COUPLE' ? 'COUPLE' : 'CLASSIC');
   const [games, setGames] = useState(null);
   const [error, setError] = useState('');
   const [code, setCode] = useState('');
@@ -59,21 +102,22 @@ export default function HistoryPage() {
       setGames([]);
       return;
     }
+    setGames(null);
     api
-      .gamesForUser(profile.userId)
+      .gamesForUser(profile.userId, mode)
       .then((r) => setGames(r.games))
       .catch((e) => {
         setError(e.message);
         setGames([]);
       });
-  }, [profile.userId]);
+  }, [profile.userId, mode]);
 
   const onSearch = async (e) => {
     e.preventDefault();
     if (code.length !== 6) return;
     setSearching(true);
     try {
-      const r = await api.gamesForRoom(code);
+      const r = await api.gamesForRoom(code, mode);
       setSearch({ code, games: r.games });
     } catch (err) {
       setSearch({ code, games: [], error: err.message });
@@ -90,7 +134,28 @@ export default function HistoryPage() {
         </h1>
         <p className="mt-1 text-slate-400">Completed games are saved so you can review every round and answer.</p>
 
-        <form onSubmit={onSearch} className="mt-6 flex gap-2">
+        <div className="mt-6 flex gap-2" role="tablist" aria-label="Filter by mode">
+          {FILTERS.map((f) => (
+            <button
+              key={f.id || 'all'}
+              type="button"
+              role="tab"
+              aria-selected={mode === f.id}
+              onClick={() => {
+                setSearch(null);
+                setParams(f.id ? { mode: f.id } : {}, { replace: true });
+              }}
+              className={cn(
+                'rounded-full border px-4 py-1.5 text-sm font-semibold transition',
+                mode === f.id ? 'border-neon-pink/60 bg-neon-pink/20 text-white' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10',
+              )}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={onSearch} className="mt-4 flex gap-2">
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}

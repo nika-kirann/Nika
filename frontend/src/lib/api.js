@@ -6,8 +6,8 @@ async function request(path) {
 }
 
 export const api = {
-  gamesForUser: (userId) => request(`/api/games?userId=${encodeURIComponent(userId)}`),
-  gamesForRoom: (code) => request(`/api/games?roomCode=${encodeURIComponent(code)}`),
+  gamesForUser: (userId, mode) => request(`/api/games?userId=${encodeURIComponent(userId)}${mode ? `&mode=${mode}` : ''}`),
+  gamesForRoom: (code, mode) => request(`/api/games?roomCode=${encodeURIComponent(code)}${mode ? `&mode=${mode}` : ''}`),
   game: (id) => request(`/api/games/${encodeURIComponent(id)}`),
   room: (code) => request(`/api/rooms/${encodeURIComponent(code)}`),
 };

@@ -1,8 +1,8 @@
 import { prisma } from '../db/prisma.js';
 import { CATEGORIES } from '../game/constants.js';
 
-export const createGame = ({ id, roomId, totalRounds }) =>
-  prisma.game.create({ data: { id, roomId, totalRounds, currentRound: 0, status: 'IN_PROGRESS' } });
+export const createGame = ({ id, roomId, totalRounds, mode = 'CLASSIC' }) =>
+  prisma.game.create({ data: { id, roomId, mode, totalRounds, currentRound: 0, status: 'IN_PROGRESS' } });
 
 export const createRound = ({ id, gameId, roundNumber, letter }) =>
   prisma.$transaction([
@@ -76,13 +76,14 @@ export const abandonGame = (gameId, currentRound) =>
 
 const gameSummarySelect = {
   id: true,
+  mode: true,
   totalRounds: true,
   currentRound: true,
   status: true,
   isTie: true,
   startedAt: true,
   finishedAt: true,
-  room: { select: { roomCode: true } },
+  room: { select: { roomCode: true, hostId: true } },
   results: {
     orderBy: { rank: 'asc' },
     select: {
@@ -97,18 +98,18 @@ const gameSummarySelect = {
 };
 
 /** Finished games that a given (anonymous) user played in. */
-export const listGamesForUser = (userId, take = 20) =>
+export const listGamesForUser = (userId, { mode, take = 30 } = {}) =>
   prisma.game.findMany({
-    where: { status: 'FINISHED', results: { some: { player: { userId } } } },
+    where: { status: 'FINISHED', ...(mode ? { mode } : {}), results: { some: { player: { userId } } } },
     orderBy: { finishedAt: 'desc' },
     take,
     select: gameSummarySelect,
   });
 
 /** Finished games played in a room with this code. */
-export const listGamesForRoomCode = (roomCode, take = 20) =>
+export const listGamesForRoomCode = (roomCode, { mode, take = 30 } = {}) =>
   prisma.game.findMany({
-    where: { status: 'FINISHED', room: { roomCode } },
+    where: { status: 'FINISHED', ...(mode ? { mode } : {}), room: { roomCode } },
     orderBy: { finishedAt: 'desc' },
     take,
     select: gameSummarySelect,

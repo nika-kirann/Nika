@@ -1,6 +1,7 @@
 const PROFILE = 'ar:profile';
 const SESSION = 'ar:session';
 const MUTED = 'ar:muted';
+const MODE = 'ar:mode';
 
 const read = (key) => {
   try {
@@ -26,4 +27,6 @@ export const storage = {
   clearSession: () => write(SESSION, null),
   getMuted: () => read(MUTED) === true,
   setMuted: (m) => write(MUTED, Boolean(m)),
+  getMode: () => (read(MODE) === 'COUPLE' ? 'COUPLE' : 'CLASSIC'),
+  setMode: (m) => write(MODE, m),
 };

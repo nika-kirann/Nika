@@ -42,7 +42,7 @@ export function registerRoomHandlers(ctx, socket, on) {
     }
     const id = identityFrom(payload);
     leaveCurrent(ctx, socket);
-    const room = ctx.manager.createRoom();
+    const room = ctx.manager.createRoom(payload.mode || 'CLASSIC');
     try {
       room.dbWrite('upsert user', () => userModel.upsertUser({ id: id.userId, username: id.username, avatar: id.avatar }));
       const player = room.addPlayer(id);

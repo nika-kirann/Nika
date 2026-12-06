@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Play, Plus, LogIn, Users, Timer, Trophy, ArrowRight } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar.jsx';
@@ -9,6 +9,8 @@ import { Button } from '../components/ui/Button.jsx';
 import { GlassCard } from '../components/ui/GlassCard.jsx';
 import { useGame } from '../context/GameContext.jsx';
 import { CATEGORIES } from '../utils/categories.js';
+import { ModeCards } from '../components/game/ModeCards.jsx';
+import { usePageMode } from '../hooks/usePageMode.js';
 
 const STEPS = [
   { icon: Users, title: 'Gather 2–10 friends', text: 'Create a private room and share the 6-character code.' },
@@ -18,7 +20,10 @@ const STEPS = [
 
 export default function LandingPage() {
   const navigate = useNavigate();
-  const { room } = useGame();
+  const { room, preferredMode: mode, setPreferredMode } = useGame();
+  usePageMode(mode);
+  const couple = mode === 'COUPLE';
+  const type = couple ? '&type=couple' : '';
 
   return (
     <>
@@ -58,20 +63,35 @@ export default function LandingPage() {
           Think Fast. Type Faster. <span className="text-gradient font-bold">Win Together.</span>
         </motion.p>
 
+        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }} className="mt-8 w-full max-w-xl">
+          <ModeCards value={mode} onChange={setPreferredMode} />
+          <AnimatePresence mode="wait">
+            <motion.p
+              key={mode}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="mt-3 text-center text-sm text-slate-400"
+            >
+              {couple ? 'A private word duel for two hearts ❤ Share the code with your favourite person.' : 'Gather your friends and race the alphabet together.'}
+            </motion.p>
+          </AnimatePresence>
+        </motion.div>
+
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
-          className="mt-9 flex w-full max-w-sm flex-col gap-3"
+          className="mt-6 flex w-full max-w-sm flex-col gap-3"
         >
-          <Button size="lg" icon={Play} onClick={() => navigate('/play')} className="w-full animate-glow">
-            PLAY NOW
+          <Button size="lg" icon={Play} onClick={() => navigate(`/play?mode=create${type}`)} className="w-full animate-glow">
+            {couple ? 'PLAY NOW ❤' : 'PLAY NOW'}
           </Button>
           <div className="grid grid-cols-2 gap-3">
-            <Button variant="secondary" icon={Plus} className="whitespace-nowrap px-3 text-sm sm:text-base" onClick={() => navigate('/play?mode=create')}>
+            <Button variant="secondary" icon={Plus} className="whitespace-nowrap px-3 text-sm sm:text-base" onClick={() => navigate(`/play?mode=create${type}`)}>
               CREATE ROOM
             </Button>
-            <Button variant="secondary" icon={LogIn} className="whitespace-nowrap px-3 text-sm sm:text-base" onClick={() => navigate('/play?mode=join')}>
+            <Button variant="secondary" icon={LogIn} className="whitespace-nowrap px-3 text-sm sm:text-base" onClick={() => navigate(`/play?mode=join${type}`)}>
               JOIN ROOM
             </Button>
           </div>

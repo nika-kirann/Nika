@@ -11,9 +11,12 @@ export function roomRoutes({ manager }) {
     if (!room) return res.status(404).json({ error: 'No room with that code.' });
     return res.json({
       code,
+      mode: room.mode,
       status: room.status,
       players: room.players.size,
-      maxPlayers: 10,
+      maxPlayers: room.limits.maxPlayers,
+      // Lets the join screen show who is waiting (Couple Mode invitation).
+      host: room.getPlayer(room.hostId) ? { username: room.getPlayer(room.hostId).username, avatar: room.getPlayer(room.hostId).avatar } : null,
     });
   });
   return router;

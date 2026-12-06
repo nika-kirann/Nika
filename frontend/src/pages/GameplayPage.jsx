@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Send, Users, CircleCheck, Zap, Lock } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar.jsx';
@@ -10,39 +9,10 @@ import { TimerRing } from '../components/game/TimerRing.jsx';
 import { CategoryInput } from '../components/game/CategoryInput.jsx';
 import { LiveLeaderboard } from '../components/game/LiveLeaderboard.jsx';
 import { useGame } from '../context/GameContext.jsx';
-import { useSound } from '../context/SoundContext.jsx';
-import { useCountdown } from '../hooks/useCountdown.js';
-import { useConfetti } from '../hooks/useConfetti.js';
-import { CATEGORIES, emptyAnswers } from '../utils/categories.js';
+import { useAnswerForm } from '../hooks/useAnswerForm.js';
+import { CountdownOverlay } from '../components/game/CountdownOverlay.jsx';
+import { CATEGORIES } from '../utils/categories.js';
 import { formatSeconds, ordinal } from '../utils/format.js';
-
-function CountdownOverlay({ round, totalRounds, seconds }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.1 }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-night/80 backdrop-blur-md"
-    >
-      <motion.p initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="font-display text-sm font-bold uppercase tracking-[0.4em] text-slate-300">
-        Round {round} / {totalRounds}
-      </motion.p>
-      <AnimatePresence mode="popLayout">
-        <motion.span
-          key={seconds}
-          initial={{ scale: 2.2, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          exit={{ scale: 0.4, opacity: 0 }}
-          transition={{ type: 'spring', damping: 12 }}
-          className="text-gradient font-display text-[8rem] font-black leading-none"
-        >
-          {seconds > 0 ? seconds : 'GO'}
-        </motion.span>
-      </AnimatePresence>
-      <p className="text-lg text-slate-300">Get ready…</p>
-    </motion.div>
-  );
-}
 
 // While the page animates out, the game may already be over: render nothing instead of crashing.
 export default function GameplayPage() {
@@ -51,75 +21,8 @@ export default function GameplayPage() {
 }
 
 function GameplayPageInner() {
-  const { room, deadline, saveDraft, submit } = useGame();
-  const { play } = useSound();
-  const { burst } = useConfetti();
-  const g = room.game;
-  const me = room.me;
-  const [answers, setAnswers] = useState(() => ({ ...emptyAnswers(), ...(me?.answers || {}) }));
-  const [submitting, setSubmitting] = useState(false);
-  const [shake, setShake] = useState(false);
-  const inputRefs = useRef([]);
-  const { remainingMs, seconds } = useCountdown(deadline);
-  const active = g.phase === 'ACTIVE';
-  const locked = Boolean(me?.submitted) || !active;
-  const filled = CATEGORIES.filter((c) => answers[c.key].trim()).length;
+  const { room, g, me, answers, update, onSubmit, submitting, shake, focusNext, refFor, filled, locked, active, remainingMs, seconds } = useAnswerForm();
   const submittedCount = g.status.filter((s) => s.submitted).length;
-
-  // Sounds: "go" when the round opens, ticks for the last five seconds.
-  const lastPhase = useRef(g.phase);
-  useEffect(() => {
-    if (lastPhase.current !== 'ACTIVE' && g.phase === 'ACTIVE') {
-      play('go');
-      setTimeout(() => inputRefs.current[0]?.focus(), 150);
-    }
-    lastPhase.current = g.phase;
-  }, [g.phase, play]);
-
-  const lastTick = useRef(null);
-  useEffect(() => {
-    if (!active || me?.submitted) return;
-    if (seconds !== lastTick.current && seconds > 0 && seconds <= 5) play(seconds === 1 ? 'finalTick' : 'tick');
-    lastTick.current = seconds;
-  }, [seconds, active, me?.submitted, play]);
-
-  useEffect(() => {
-    if (active && !me?.submitted && inputRefs.current[0] && document.activeElement === document.body) {
-      inputRefs.current[0].focus();
-    }
-  }, [active, me?.submitted]);
-
-  const update = (key, value) => {
-    setAnswers((prev) => {
-      const next = { ...prev, [key]: value };
-      saveDraft(next);
-      return next;
-    });
-  };
-
-  const onSubmit = async () => {
-    if (locked || submitting) return;
-    if (filled < CATEGORIES.length) {
-      setShake(true);
-      setTimeout(() => setShake(false), 500);
-      const firstEmpty = CATEGORIES.findIndex((c) => !answers[c.key].trim());
-      inputRefs.current[firstEmpty]?.focus();
-      return;
-    }
-    setSubmitting(true);
-    const res = await submit(answers);
-    setSubmitting(false);
-    if (res.ok) {
-      play('submit');
-      burst({ particleCount: res.order === 1 ? 140 : 60 });
-      document.activeElement?.blur?.();
-    }
-  };
-
-  const focusNext = (i) => {
-    if (i < CATEGORIES.length - 1) inputRefs.current[i + 1]?.focus();
-    else onSubmit();
-  };
 
   return (
     <>
@@ -183,9 +86,7 @@ function GameplayPageInner() {
                   locked={locked}
                   maxLength={room.rules.maxAnswerLength}
                   onEnter={() => focusNext(i)}
-                  inputRef={(el) => {
-                    inputRefs.current[i] = el;
-                  }}
+                  inputRef={refFor(i)}
                 />
               </motion.div>
             ))}
